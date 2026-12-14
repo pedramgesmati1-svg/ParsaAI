@@ -2,6 +2,8 @@ package com.parsa.ai;
 
 import android.app.Activity;
 import android.app.role.RoleManager;
+import android.telecom.TelecomManager;
+import android.net.Uri;
 import android.os.Bundle;
 import android.content.Context;
 import android.content.SharedPreferences;
@@ -110,10 +112,39 @@ public class MainActivity extends Activity {
     }
 
     private void requestDialerRole() {
-        RoleManager rm = (RoleManager)getSystemService(Context.ROLE_SERVICE);
-        if (rm != null && rm.isRoleAvailable(RoleManager.ROLE_DIALER) && !rm.isRoleHeld(RoleManager.ROLE_DIALER)) {
-            startActivityForResult(rm.createRequestRoleIntent(RoleManager.ROLE_DIALER), ROLE_REQUEST);
-        } else Toast.makeText(this, "نقش برنامه تماس در دسترس نیست یا از قبل فعال است", Toast.LENGTH_LONG).show();
+        try {
+            RoleManager rm = (RoleManager)getSystemService(Context.ROLE_SERVICE);
+            if (rm != null && android.os.Build.VERSION.SDK_INT >= 29
+                    && rm.isRoleAvailable(RoleManager.ROLE_DIALER)) {
+                if (rm.isRoleHeld(RoleManager.ROLE_DIALER)) {
+                    Toast.makeText(this, "Parsa AI از قبل برنامه تماس پیش‌فرض است", Toast.LENGTH_LONG).show();
+                } else {
+                    startActivityForResult(rm.createRequestRoleIntent(RoleManager.ROLE_DIALER), ROLE_REQUEST);
+                }
+                return;
+            }
+        } catch (Exception e) {
+            android.util.Log.e("ParsaAI", "RoleManager request failed", e);
+        }
+
+        // Compatibility fallback for Android versions / OEMs where ROLE_DIALER is unavailable.
+        try {
+            Intent intent = new Intent(TelecomManager.ACTION_CHANGE_DEFAULT_DIALER);
+            intent.putExtra(TelecomManager.EXTRA_CHANGE_DEFAULT_DIALER_PACKAGE_NAME, getPackageName());
+            startActivityForResult(intent, ROLE_REQUEST);
+        } catch (Exception e) {
+            Toast.makeText(this, "امکان بازکردن درخواست برنامه تماس وجود ندارد: " + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    @Override protected void onActivityResult(int requestCode, int resultCode, android.content.Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == ROLE_REQUEST) {
+            RoleManager rm = (RoleManager)getSystemService(Context.ROLE_SERVICE);
+            boolean selected = false;
+            try { selected = rm != null && rm.isRoleHeld(RoleManager.ROLE_DIALER); } catch (Exception ignored) {}
+            Toast.makeText(this, selected ? "Parsa AI به‌عنوان برنامه تماس پیش‌فرض فعال شد" : "درخواست فعال‌سازی پذیرفته نشد؛ برنامه Phone همچنان پیش‌فرض است", Toast.LENGTH_LONG).show();
+        }
     }
 
     private void requestPermissionsIfNeeded() {
