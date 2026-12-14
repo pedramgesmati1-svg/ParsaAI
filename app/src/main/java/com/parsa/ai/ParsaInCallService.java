@@ -37,12 +37,16 @@ public class ParsaInCallService extends InCallService implements RecognitionList
     private SpeechRecognizer recognizer;
     private TextToSpeech tts;
     private Call activeCall;
+    private static volatile Call currentCall;
     private boolean speaking = false;
     private boolean sessionReady = false;
     private String apiKey = "";
 
     @Override public void onCallAdded(Call call) {
         super.onCallAdded(call);
+        currentCall = call;
+        String callerNumber = call.getDetails().getHandle() == null ? "" : call.getDetails().getHandle().getSchemeSpecificPart();
+        try { Intent screen = new Intent(this, InCallActivity.class); screen.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP); screen.putExtra("caller", callerNumber); startActivity(screen); } catch (Exception e) { Log.e(TAG, "Cannot open call screen", e); }
         if (call.getDetails().getState() != Call.STATE_RINGING) return;
         SharedPreferences p = getSharedPreferences("parsa", MODE_PRIVATE);
         if (!p.getBoolean("enabled", false)) return;
@@ -69,6 +73,8 @@ public class ParsaInCallService extends InCallService implements RecognitionList
         }, 1800);
     }
 
+    public static void answerCurrentCall() { Call c = currentCall; if (c != null && c.getState() == Call.STATE_RINGING) c.answer(VideoProfile.STATE_AUDIO_ONLY); }
+    public static void disconnectCurrentCall() { Call c = currentCall; if (c != null) c.disconnect(); }
     private String digits(String s) { return s == null ? "" : s.replaceAll("[^0-9]", ""); }
 
     private void startConversation() {
@@ -180,6 +186,7 @@ public class ParsaInCallService extends InCallService implements RecognitionList
 
     @Override public void onCallRemoved(Call call) {
         if (call == activeCall) stopConversation();
+        if (call == currentCall) currentCall = null;
         super.onCallRemoved(call);
     }
 
