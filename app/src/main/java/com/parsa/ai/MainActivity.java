@@ -39,7 +39,7 @@ public class MainActivity extends Activity {
         root.addView(title);
 
         TextView desc = new TextView(this);
-        desc.setText("دستیار صوتی تماس — نسخه آزمایشی");
+        desc.setText("دستیار صوتی تماس — صفحه اختصاصی تماس پارسا");
         desc.setTextSize(15);
         root.addView(desc);
 
