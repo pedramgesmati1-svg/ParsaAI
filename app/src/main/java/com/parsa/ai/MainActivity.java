@@ -4,7 +4,6 @@ import android.app.Activity;
 import android.app.role.RoleManager;
 import android.os.Bundle;
 import android.content.Context;
-import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.Manifest;
@@ -14,7 +13,7 @@ import java.util.*;
 
 public class MainActivity extends Activity {
     private SharedPreferences prefs;
-    private EditText number;
+    private EditText number, apiKey;
     private TextView list;
     private static final int ROLE_REQUEST = 100;
     private static final int PERM_REQUEST = 101;
@@ -22,11 +21,13 @@ public class MainActivity extends Activity {
     @Override public void onCreate(Bundle b) {
         super.onCreate(b);
         prefs = getSharedPreferences("parsa", MODE_PRIVATE);
+        ScrollView scroll = new ScrollView(this);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(28, 36, 28, 24);
+        root.setPadding(28, 30, 28, 28);
         root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         root.setBackgroundColor(0xFFF5F6FA);
+        scroll.addView(root);
 
         TextView title = new TextView(this);
         title.setText("پارسا AI");
@@ -35,7 +36,7 @@ public class MainActivity extends Activity {
         root.addView(title);
 
         TextView desc = new TextView(this);
-        desc.setText("دستیار پاسخ‌گوی تماس — نسخه آزمایشی");
+        desc.setText("دستیار صوتی تماس — نسخه آزمایشی");
         desc.setTextSize(15);
         root.addView(desc);
 
@@ -46,7 +47,7 @@ public class MainActivity extends Activity {
         root.addView(auto);
 
         Button role = new Button(this);
-        role.setText("فعال‌سازی به‌عنوان برنامه تماس");
+        role.setText("فعال‌سازی به‌عنوان برنامه تماس پیش‌فرض");
         role.setOnClickListener(v -> requestDialerRole());
         root.addView(role);
 
@@ -72,17 +73,33 @@ public class MainActivity extends Activity {
         list = new TextView(this);
         list.setTextSize(16);
         root.addView(list);
+
+        apiKey = new EditText(this);
+        apiKey.setSingleLine(true);
+        apiKey.setHint("کلید API هوش مصنوعی (OpenAI)");
+        apiKey.setInputType(129);
+        apiKey.setText(prefs.getString("api_key", ""));
+        root.addView(apiKey);
+        Button saveKey = new Button(this);
+        saveKey.setText("ذخیره کلید API");
+        saveKey.setOnClickListener(v -> {
+            String key = apiKey.getText().toString().trim();
+            prefs.edit().putString("api_key", key).apply();
+            Toast.makeText(this, key.isEmpty() ? "کلید پاک شد" : "کلید ذخیره شد", Toast.LENGTH_SHORT).show();
+        });
+        root.addView(saveKey);
+
         Button permissions = new Button(this);
         permissions.setText("بررسی مجوزهای لازم");
         permissions.setOnClickListener(v -> requestPermissionsIfNeeded());
         root.addView(permissions);
 
         TextView note = new TextView(this);
-        note.setText("توجه: این نسخه فقط مدیریت شماره‌ها و پاسخ خودکار اولیه را آزمایش می‌کند. مکالمه هوشمند با بلندگو و میکروفون هنوز پیاده‌سازی و روی گوشی آزمایش نشده است.");
+        note.setText("برای مکالمه هوشمند، کلید API معتبر لازم است. برنامه صدای مخاطب را با میکروفون گوشی و در حالت بلندگو دریافت می‌کند؛ کیفیت این روش به گوشی و محیط بستگی دارد و باید در تماس واقعی آزمایش شود. از تماس‌گیرنده درباره پردازش صدا رضایت بگیرید.");
         note.setTextSize(13);
         root.addView(note);
 
-        setContentView(root);
+        setContentView(scroll);
         refresh();
         requestPermissionsIfNeeded();
     }
@@ -96,7 +113,7 @@ public class MainActivity extends Activity {
         RoleManager rm = (RoleManager)getSystemService(Context.ROLE_SERVICE);
         if (rm != null && rm.isRoleAvailable(RoleManager.ROLE_DIALER) && !rm.isRoleHeld(RoleManager.ROLE_DIALER)) {
             startActivityForResult(rm.createRequestRoleIntent(RoleManager.ROLE_DIALER), ROLE_REQUEST);
-        } else Toast.makeText(this, "نقش برنامه تماس در دسترس نیست یا فعال است", Toast.LENGTH_LONG).show();
+        } else Toast.makeText(this, "نقش برنامه تماس در دسترس نیست یا از قبل فعال است", Toast.LENGTH_LONG).show();
     }
 
     private void requestPermissionsIfNeeded() {
