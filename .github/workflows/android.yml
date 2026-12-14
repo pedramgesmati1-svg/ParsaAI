@@ -33,3 +33,5 @@ jobs:
           if-no-files-found: error
 
 # Rebuild after dialer role compatibility fixes.
+
+# Rebuild with system-provided in-call UI configuration.
