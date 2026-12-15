@@ -16,6 +16,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public class MorningService extends Service {
+    public static final String ACTION_STATUS = "com.parsa.morning.STATUS";
+    public static final String EXTRA_STATUS = "status";
     private static final String CHANNEL = "parsa_morning_report";
     private static final int NOTIFICATION_ID = 6101;
     private static final String UTTERANCE_ID = "parsa_morning_done";
@@ -24,94 +26,117 @@ public class MorningService extends Service {
     private TextToSpeech tts;
     private ExecutorService worker;
     private boolean started = false;
+    private boolean destroyed = false;
+    private int currentStartId;
 
     @Override public void onCreate() {
         super.onCreate();
         createChannel();
         Notification.Builder builder = Build.VERSION.SDK_INT >= 26
                 ? new Notification.Builder(this, CHANNEL) : new Notification.Builder(this);
-        Notification notification = builder
-                .setContentTitle("Parsa Morning")
+        startForeground(NOTIFICATION_ID, builder.setContentTitle("Parsa Morning")
                 .setContentText("گزارش صبحگاهی در حال آماده‌سازی است")
-                .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-                .setOngoing(true)
-                .build();
-        startForeground(NOTIFICATION_ID, notification);
+                .setSmallIcon(android.R.drawable.ic_lock_idle_alarm).setOngoing(true).build());
         worker = Executors.newSingleThreadExecutor();
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
+        currentStartId = startId;
         AlarmScheduler.scheduleNext(this);
         if (!started) {
             started = true;
+            publish("در حال دریافت آب‌وهوا و خبرهای روز...");
             worker.execute(() -> prepareReport(startId));
+        } else {
+            publish("گزارش در حال آماده‌سازی است؛ کمی صبر کن.");
         }
         return START_NOT_STICKY;
     }
 
     private void prepareReport(int startId) {
         WeatherClient.Forecast weather = null;
-        try { weather = WeatherClient.load(); } catch (Exception ignored) { }
+        String weatherError = "";
+        try { weather = WeatherClient.load(); }
+        catch (Exception e) { weatherError = "دریافت آب‌وهوا ناموفق بود: " + safeMessage(e); }
+
         NewsClient.News news = NewsClient.load();
         if (news == null) news = new NewsClient.News();
 
         String greeting = greeting();
-        String weatherSpeech = weather == null
-                ? "اطلاعات آب‌وهوا در دسترس نیست." : weather.speech;
+        String weatherSpeech = weather == null ? "اطلاعات آب‌وهوا در دسترس نیست." : weather.speech;
         String important = news.urgent == null ? "" : news.urgent;
         String speech = greeting + ". " + weatherSpeech
                 + (important.isEmpty() ? "" : ". " + important);
 
         getSharedPreferences("morning", MODE_PRIVATE).edit()
-                .putString("weather", weather == null
-                        ? "دریافت آب‌وهوا ناموفق بود." : weather.display)
+                .putString("weather", weather == null ? weatherError : weather.display)
                 .putString("news", news.display)
-                .putString("message", greeting)
-                .apply();
+                .putString("message", greeting).apply();
 
-        // Always marshal initialization handling to the main queue. This guarantees
-        // the tts field has received the constructed instance before it is accessed.
-        mainHandler.post(() -> initializeSpeech(speech, startId));
+        mainHandler.post(() -> {
+            if (destroyed) return;
+            publish("اطلاعات دریافت شد؛ در حال آماده‌سازی صدای فارسی...");
+            initializeSpeech(speech, startId);
+        });
+    }
+
+    private String safeMessage(Exception e) {
+        String m = e.getMessage();
+        return m == null ? e.getClass().getSimpleName() : m;
     }
 
     private void initializeSpeech(String speech, int startId) {
-        if (isFinishingOrDestroyed()) return;
+        if (destroyed) return;
         try {
             tts = new TextToSpeech(getApplicationContext(),
                     status -> mainHandler.post(() -> speakWhenReady(status, speech, startId)));
         } catch (RuntimeException error) {
+            publish("راه‌اندازی موتور گفتار ناموفق بود: " + safeMessage(error));
             stopSelf(startId);
         }
     }
 
-    private boolean destroyed;
-    private boolean isFinishingOrDestroyed() { return destroyed; }
-
     private void speakWhenReady(int status, String speech, int startId) {
         if (destroyed || tts == null) return;
         if (status != TextToSpeech.SUCCESS) {
+            publish("موتور تبدیل متن به گفتار گوشی راه‌اندازی نشد. موتور گفتار را در تنظیمات بررسی کن.");
             stopSelf(startId);
             return;
         }
 
-        int language = tts.setLanguage(new Locale("fa", "IR"));
-        if (language < TextToSpeech.LANG_AVAILABLE)
-            language = tts.setLanguage(new Locale("fa"));
+        Locale fa = new Locale("fa", "IR");
+        int availability = tts.isLanguageAvailable(fa);
+        int language = availability >= TextToSpeech.LANG_AVAILABLE ? tts.setLanguage(fa) : availability;
         if (language < TextToSpeech.LANG_AVAILABLE) {
-            // Keep the text report available in the app rather than speaking it
-            // with an unrelated language/voice.
+            publish("صدای فارسی روی موتور گفتار گوشی نصب یا پشتیبانی نمی‌شود. دکمه «تنظیم صدای فارسی» را بزن و داده فارسی را نصب کن.");
             stopSelf(startId);
             return;
         }
 
         tts.setSpeechRate(0.94f);
         tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
-            @Override public void onStart(String id) { }
-            @Override public void onDone(String id) { stopSelf(startId); }
-            @Override public void onError(String id) { stopSelf(startId); }
+            @Override public void onStart(String id) { mainHandler.post(() -> publish("🔊 در حال پخش گزارش صوتی فارسی...")); }
+            @Override public void onDone(String id) { mainHandler.post(() -> { publish("گزارش صبحگاهی با موفقیت پخش شد."); stopSelf(startId); }); }
+            @Override public void onError(String id) { mainHandler.post(() -> { publish("پخش صدا با خطا متوقف شد. صدای رسانه و موتور گفتار را بررسی کن."); stopSelf(startId); }); }
+            @Override public void onError(String id, int errorCode) { onError(id); }
         });
         int result = tts.speak(speech, TextToSpeech.QUEUE_FLUSH, null, UTTERANCE_ID);
-        if (result == TextToSpeech.ERROR) stopSelf(startId);
+        if (result == TextToSpeech.ERROR) {
+            publish("موتور گفتار نتوانست پخش صدا را شروع کند.");
+            stopSelf(startId);
+        }
+    }
+
+    private void publish(String message) {
+        Intent update = new Intent(ACTION_STATUS);
+        update.setPackage(getPackageName());
+        update.putExtra(EXTRA_STATUS, message);
+        sendBroadcast(update);
+        NotificationManager nm = (NotificationManager)getSystemService(NOTIFICATION_SERVICE);
+        Notification.Builder b = Build.VERSION.SDK_INT >= 26
+                ? new Notification.Builder(this, CHANNEL) : new Notification.Builder(this);
+        nm.notify(NOTIFICATION_ID, b.setContentTitle("Parsa Morning").setContentText(message)
+                .setSmallIcon(android.R.drawable.ic_lock_idle_alarm).setOngoing(true).build());
     }
 
     private String greeting() {
@@ -127,10 +152,8 @@ public class MorningService extends Service {
 
     private void createChannel() {
         if (Build.VERSION.SDK_INT >= 26) {
-            NotificationChannel channel = new NotificationChannel(
-                    CHANNEL, "گزارش صبحگاهی", NotificationManager.IMPORTANCE_LOW);
-            ((NotificationManager) getSystemService(NOTIFICATION_SERVICE))
-                    .createNotificationChannel(channel);
+            NotificationChannel channel = new NotificationChannel(CHANNEL, "گزارش صبحگاهی", NotificationManager.IMPORTANCE_LOW);
+            ((NotificationManager)getSystemService(NOTIFICATION_SERVICE)).createNotificationChannel(channel);
         }
     }
 
@@ -146,6 +169,5 @@ public class MorningService extends Service {
         stopForeground(true);
         super.onDestroy();
     }
-
     @Override public IBinder onBind(Intent intent) { return null; }
 }
