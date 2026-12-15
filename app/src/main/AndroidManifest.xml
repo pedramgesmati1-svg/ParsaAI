@@ -8,7 +8,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
-    <queries><intent><action android:name="android.intent.action.TTS_SERVICE"/></intent></queries>
+    <queries><intent><action android:name="android.intent.action.TTS_SERVICE"/></intent><package android:name="com.oncillaai.tinyava"/></queries>
     <application android:allowBackup="false" android:label="Parsa Morning"
         android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher"
         android:theme="@android:style/Theme.Material.Light.NoActionBar" android:usesCleartextTraffic="false">
