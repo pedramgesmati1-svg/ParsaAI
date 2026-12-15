@@ -21,6 +21,7 @@ public class MorningService extends Service {
     private static final String CHANNEL = "parsa_morning_report";
     private static final int NOTIFICATION_ID = 6101;
     private static final String UTTERANCE_ID = "parsa_morning_done";
+    private static final String OFFLINE_TTS_ENGINE = "com.oncillaai.tinyava";
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private TextToSpeech tts;
@@ -88,10 +89,12 @@ public class MorningService extends Service {
     private void initializeSpeech(String speech, int startId) {
         if (destroyed) return;
         try {
+            getPackageManager().getPackageInfo(OFFLINE_TTS_ENGINE, 0);
             tts = new TextToSpeech(getApplicationContext(),
-                    status -> mainHandler.post(() -> speakWhenReady(status, speech, startId)));
+                    status -> mainHandler.post(() -> speakWhenReady(status, speech, startId)),
+                    OFFLINE_TTS_ENGINE);
         } catch (RuntimeException error) {
-            publish("راه‌اندازی موتور گفتار ناموفق بود: " + safeMessage(error));
+            publish("موتور صدای آفلاین آوا نصب نیست یا اجرا نمی‌شود. از داخل برنامه دکمه «نصب موتور صدای زنانه آفلاین» را بزن. جزئیات: " + safeMessage(error));
             stopSelf(startId);
         }
     }
@@ -113,6 +116,17 @@ public class MorningService extends Service {
             return;
         }
 
+        String selectedVoice = getSharedPreferences("morning", MODE_PRIVATE).getString("voice", "mana");
+        String desiredVoice = selectedVoice.equals("parisa") ? "fa-IR-parisa-local" : "fa-IR-mana-local";
+        if (Build.VERSION.SDK_INT >= 21 && tts.getVoices() != null) {
+            for (android.speech.tts.Voice voice : tts.getVoices()) {
+                if (desiredVoice.equals(voice.getName())) {
+                    int voiceResult = tts.setVoice(voice);
+                    if (voiceResult == TextToSpeech.ERROR) publish("صدای انتخاب‌شده در موتور آوا قابل فعال‌سازی نبود؛ صدای پیش‌فرض استفاده می‌شود.");
+                    break;
+                }
+            }
+        }
         tts.setSpeechRate(0.94f);
         tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
             @Override public void onStart(String id) { mainHandler.post(() -> publish("🔊 در حال پخش گزارش صوتی فارسی...")); }
