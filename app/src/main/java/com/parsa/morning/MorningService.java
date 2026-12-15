@@ -93,7 +93,7 @@ public class MorningService extends Service {
             tts = new TextToSpeech(getApplicationContext(),
                     status -> mainHandler.post(() -> speakWhenReady(status, speech, startId)),
                     OFFLINE_TTS_ENGINE);
-        } catch (RuntimeException error) {
+        } catch (Exception error) {
             publish("موتور صدای آفلاین آوا نصب نیست یا اجرا نمی‌شود. از داخل برنامه دکمه «نصب موتور صدای زنانه آفلاین» را بزن. جزئیات: " + safeMessage(error));
             stopSelf(startId);
         }
