@@ -1,7 +1,7 @@
-name: Android APK
+name: Parsa Morning Android APK
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "parsa-morning" ]
   workflow_dispatch:
 permissions:
   contents: read
@@ -14,13 +14,9 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-        with:
-          packages: platform-tools
-      - name: Install Android SDK packages
-        run: |
-          sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+      - uses: android-actions/setup-android@v3
+      - name: Install Android SDK
+        run: sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
@@ -28,10 +24,7 @@ jobs:
         run: gradle assembleDebug --no-daemon --stacktrace
       - uses: actions/upload-artifact@v4
         with:
-          name: ParsaAI-debug-apk
+          name: Parsa-Morning-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
-
-# Rebuild after dialer role compatibility fixes.
-
-# Rebuild with system-provided in-call UI configuration.
+          retention-days: 14
