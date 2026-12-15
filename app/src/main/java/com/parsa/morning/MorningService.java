@@ -8,6 +8,7 @@ import android.content.Intent;
 import android.os.Build;
 import android.os.IBinder;
 import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -16,7 +17,7 @@ public class MorningService extends Service {
     private static final String CHANNEL = "parsa_morning_report";
     private TextToSpeech tts;
     private ExecutorService worker;
-    private boolean spoken = false;
+    private boolean started = false;
 
     @Override public void onCreate() {
         super.onCreate();
@@ -29,8 +30,8 @@ public class MorningService extends Service {
     }
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         AlarmScheduler.scheduleNext(this);
-        if (!spoken) {
-            spoken = true;
+        if (!started) {
+            started = true;
             worker.execute(() -> {
                 WeatherClient.Forecast weather = null;
                 try { weather = WeatherClient.load(); } catch (Exception ignored) {}
@@ -48,6 +49,11 @@ public class MorningService extends Service {
                         if (lang == TextToSpeech.LANG_MISSING_DATA || lang == TextToSpeech.LANG_NOT_SUPPORTED)
                             tts.setLanguage(new Locale("fa"));
                         tts.setSpeechRate(0.94f);
+                        tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                            @Override public void onStart(String id) {}
+                            @Override public void onDone(String id) { stopSelf(); }
+                            @Override public void onError(String id) { stopSelf(); }
+                        });
                         tts.speak(speech, TextToSpeech.QUEUE_FLUSH, null, "parsa_morning_done");
                     } else stopSelf();
                 });
