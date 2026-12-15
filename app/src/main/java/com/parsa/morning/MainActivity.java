@@ -2,6 +2,7 @@ package com.parsa.morning;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.AlarmManager;
 import android.app.TimePickerDialog;
 import android.content.Intent;
@@ -140,14 +141,37 @@ public class MainActivity extends Activity {
             }
         });
         daily.addView(run);
-        Button installVoice = actionButton("تنظیم صدای فارسی");
+        Button installVoice = actionButton("⬇  نصب موتور صدای زنانه آفلاین");
         installVoice.setOnClickListener(v -> {
-            try { startActivity(new Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA)); }
-            catch (Exception e) {
-                status.setText("صفحه نصب صدای گفتار در گوشی در دسترس نیست؛ تنظیمات تبدیل متن به گفتار را باز کن.");
+            if (isTinyAvaInstalled()) {
+                status.setText("موتور صدای آفلاین نصب است؛ صدای انتخاب‌شده: " + selectedVoiceLabel());
+                return;
             }
+            new AlertDialog.Builder(this)
+                    .setTitle("نصب صدای فارسی آفلاین")
+                    .setMessage("برای پخش صدای طبیعی زنانه و فارسی، موتور آوا باید یک‌بار نصب شود (حدود ۷۱ مگابایت). پس از نصب، Parsa Morning بدون اینترنت از آن استفاده می‌کند.")
+                    .setNegativeButton("بعداً", null)
+                    .setPositiveButton("دریافت موتور", (dialog, which) -> {
+                        try {
+                            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/mallah yari/tiny-ava/releases/latest/download/tiny-ava-v2.1.2-arm64.apk".replace("mallah yari","mallahyari"))));
+                        } catch (Exception e) {
+                            status.setText("باز کردن صفحه دریافت موتور ممکن نشد.");
+                        }
+                    }).show();
         });
         daily.addView(installVoice);
+        Button chooseVoice = actionButton("🎙  انتخاب صدای گوینده");
+        chooseVoice.setOnClickListener(v -> new AlertDialog.Builder(this)
+                .setTitle("صدای گوینده")
+                .setSingleChoiceItems(new String[]{"مانا — زنانه، استودیویی", "پریسا — زنانه، گرم و صمیمی"},
+                        getSharedPreferences("morning", MODE_PRIVATE).getString("voice", "mana").equals("mana") ? 0 : 1,
+                        (dialog, which) -> {
+                            String voice = which == 0 ? "mana" : "parisa";
+                            getSharedPreferences("morning", MODE_PRIVATE).edit().putString("voice", voice).apply();
+                            status.setText("صدای " + (which == 0 ? "مانا" : "پریسا") + " برای گزارش بعدی انتخاب شد.");
+                            dialog.dismiss();
+                        }).setNegativeButton("بستن", null).show());
+        daily.addView(chooseVoice);
         Button reload = actionButton("⟳  به‌روزرسانی اطلاعات");
         reload.setOnClickListener(v -> { refresh(); status.setText("نمایش اطلاعات ذخیره‌شده به‌روزرسانی شد."); });
         daily.addView(reload);
@@ -186,6 +210,16 @@ public class MainActivity extends Activity {
         b.setLayoutParams(p); return b;
     }
     private void space(int h) { View v = new View(this); root.addView(v, new LinearLayout.LayoutParams(1, dp(h))); }
+
+    private boolean isTinyAvaInstalled() {
+        try {
+            getPackageManager().getPackageInfo("com.oncillaai.tinyava", 0);
+            return true;
+        } catch (Exception ignored) { return false; }
+    }
+    private String selectedVoiceLabel() {
+        return getSharedPreferences("morning", MODE_PRIVATE).getString("voice", "mana").equals("mana") ? "مانا" : "پریسا";
+    }
 
     private void showTimePicker() {
         android.content.SharedPreferences prefs = getSharedPreferences("morning", MODE_PRIVATE);
