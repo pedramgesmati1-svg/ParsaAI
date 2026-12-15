@@ -5,23 +5,36 @@ import android.app.Activity;
 import android.app.AlarmManager;
 import android.app.TimePickerDialog;
 import android.content.Intent;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.view.Gravity;
+import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import java.util.ArrayList;
 import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public class MainActivity extends Activity {
     private LinearLayout root;
-    private TextView weather, news, status;
+    private TextView weather, news, status, greeting;
+    private final int navy = 0xFF071B3B, blue = 0xFF123A70, gold = 0xFFFFBD32;
+    private int dp(float v) { return (int)(v * getResources().getDisplayMetrics().density + 0.5f); }
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        getWindow().setStatusBarColor(0xFF08234A);
+        getWindow().setNavigationBarColor(0xFF061A38);
+        getWindow().getDecorView().setSystemUiVisibility(0);
         buildUi();
         AlarmScheduler.scheduleNext(this);
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
@@ -29,8 +42,8 @@ public class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 31) {
             AlarmManager am = (AlarmManager)getSystemService(ALARM_SERVICE);
             if (!am.canScheduleExactAlarms()) {
-                status.setText("برای اجرای دقیق در ساعت انتخاب‌شده، اجازه آلارم دقیق را فعال کن.");
-                Button allow = button("فعال‌سازی آلارم دقیق");
+                status.setText("برای اجرای دقیق، اجازه آلارم را فعال کن.");
+                Button allow = actionButton("فعال‌سازی آلارم دقیق");
                 allow.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
                         Uri.parse("package:" + getPackageName()))));
                 root.addView(allow);
@@ -42,72 +55,144 @@ public class MainActivity extends Activity {
 
     private void buildUi() {
         ScrollView scroll = new ScrollView(this);
-        root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(28, 36, 28, 36); root.setBackgroundColor(0xFF0D1B2A);
-        scroll.addView(root); setContentView(scroll);
-        TextView title = text("PARSA MORNING", 28, 0xFFFFC857); title.setGravity(Gravity.CENTER);
-        root.addView(title);
-        TextView subtitle = text("طلوع یک روز تازه در تبریز", 16, 0xFFE0E6ED); subtitle.setGravity(Gravity.CENTER);
-        root.addView(subtitle);
-        status = text("", 15, 0xFFFFC857); root.addView(status);
+        scroll.setFillViewport(true);
+        root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(18), dp(18), dp(18), dp(28));
+        root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{0xFF0A3975, 0xFF071B3B, 0xFF03132C}));
+        scroll.addView(root);
+        setContentView(scroll);
 
-        Button chooseTime = button("تنظیم ساعت اجرای روزانه");
+        LinearLayout header = row();
+        TextView logo = text("☀", 42, gold); logo.setGravity(Gravity.CENTER); logo.setBackground(round(0xFF174A87, 0xFF4F9FFF, 2, 60));
+        header.addView(logo, new LinearLayout.LayoutParams(dp(66), dp(66)));
+        LinearLayout brand = column(); brand.setPadding(dp(12), 0, 0, 0);
+        brand.addView(text("Parsa Morning", 27, 0xFFFFFFFF));
+        brand.addView(text("Your Smart Morning Assistant", 13, 0xFFE0EEFF));
+        header.addView(brand, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView settings = text("⚙", 28, 0xFFFFFFFF); settings.setGravity(Gravity.CENTER);
+        settings.setBackground(round(0xFF173C70, 0xFF5C91D4, 1, 50));
+        header.addView(settings, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        root.addView(header);
+        space(16);
+
+        LinearLayout welcome = cardColumn();
+        greeting = text("👋 صبح بخیر پدرام!", 26, 0xFF08285A);
+        greeting.setGravity(Gravity.RIGHT);
+        greeting.setTypeface(null, android.graphics.Typeface.BOLD);
+        welcome.addView(greeting);
+        TextView sub = text("روز خوبی داشته باشی و با انرژی و لبخند شروع کنی... ❤️", 17, 0xFF142B4C);
+        sub.setGravity(Gravity.RIGHT);
+        welcome.addView(sub);
+        root.addView(welcome);
+        space(14);
+
+        LinearLayout weatherCard = cardColumn();
+        weatherCard.addView(sectionTitle("📍  تبریز                         آب‌وهوای امروز"));
+        LinearLayout weatherRow = row();
+        TextView sun = text("☀️", 54, gold); sun.setGravity(Gravity.CENTER);
+        weatherRow.addView(sun, new LinearLayout.LayoutParams(dp(78), dp(88)));
+        LinearLayout tempCol = column(); tempCol.setGravity(Gravity.CENTER_VERTICAL);
+        TextView temp = text("--°", 37, 0xFFFFFFFF); temp.setTypeface(null, android.graphics.Typeface.BOLD);
+        tempCol.addView(temp); tempCol.addView(text("وضعیت فعلی", 14, 0xFFE1EDFF));
+        weatherRow.addView(tempCol, new LinearLayout.LayoutParams(0, -2, 1));
+        weatherCard.addView(weatherRow);
+        weather = text("برای دریافت پیش‌بینی، گزارش را اجرا یا به‌روزرسانی کن.", 15, 0xFFFFFFFF);
+        weather.setGravity(Gravity.RIGHT);
+        weatherCard.addView(weather);
+        root.addView(weatherCard);
+        space(12);
+
+        LinearLayout newsCard = cardColumn();
+        newsCard.addView(sectionTitle("📰  اخبار مهم امروز"));
+        news = text("خبرها پس از دریافت گزارش صبحگاهی اینجا نمایش داده می‌شوند.", 15, 0xFFFFFFFF);
+        news.setGravity(Gravity.RIGHT);
+        news.setLineSpacing(dp(5), 1f);
+        newsCard.addView(news);
+        root.addView(newsCard);
+        space(12);
+
+        LinearLayout daily = cardColumn();
+        daily.addView(sectionTitle("🌅  طلوع یک روز تازه در تبریز"));
+        status = text("", 14, 0xFFFFD36A); status.setGravity(Gravity.RIGHT);
+        daily.addView(status);
+        Button chooseTime = actionButton("تنظیم ساعت اجرای روزانه");
         chooseTime.setOnClickListener(v -> showTimePicker());
-        root.addView(chooseTime);
-
-        root.addView(text("آب‌وهوای تبریز",20,0xFFFFC857)); weather = text("",16,0xFFFFFFFF); root.addView(weather);
-        root.addView(text("اخبار مهم",20,0xFFFFC857)); news = text("",16,0xFFFFFFFF); root.addView(news);
-        Button run = button("اجرای آزمایشی همین حالا");
+        daily.addView(chooseTime);
+        Button run = actionButton("▶  اجرای آزمایشی همین حالا");
         run.setOnClickListener(v -> {
             Intent i = new Intent(this, MorningService.class);
             if (Build.VERSION.SDK_INT >= 26) startForegroundService(i); else startService(i);
             status.setText("گزارش آزمایشی شروع شد؛ اجرای روزانه: " + selectedTime());
         });
-        root.addView(run);
-        Button reload = button("به‌روزرسانی نمایش"); reload.setOnClickListener(v -> refresh()); root.addView(reload);
+        daily.addView(run);
+        Button reload = actionButton("⟳  به‌روزرسانی اطلاعات");
+        reload.setOnClickListener(v -> { refresh(); status.setText("نمایش اطلاعات ذخیره‌شده به‌روزرسانی شد."); });
+        daily.addView(reload);
+        root.addView(daily);
+        space(14);
+
+        LinearLayout footer = row(); footer.setGravity(Gravity.CENTER);
+        footer.addView(text("🌿  هر روز، فرصتی تازه برای ساختن یک روز بهتر  🌿", 14, 0xFFE5F2FF));
+        root.addView(footer);
     }
+
+    private LinearLayout row() { LinearLayout l = new LinearLayout(this); l.setOrientation(LinearLayout.HORIZONTAL); l.setGravity(Gravity.CENTER_VERTICAL); return l; }
+    private LinearLayout column() { LinearLayout l = new LinearLayout(this); l.setOrientation(LinearLayout.VERTICAL); return l; }
+    private LinearLayout cardColumn() {
+        LinearLayout c = column(); c.setPadding(dp(16), dp(14), dp(16), dp(14));
+        c.setBackground(round(0xDD153967, 0xFF477DC0, 2, 24));
+        return c;
+    }
+    private GradientDrawable round(int color, int stroke, int sw, int radius) {
+        GradientDrawable d = new GradientDrawable(); d.setColor(color); d.setCornerRadius(dp(radius)); d.setStroke(dp(sw), stroke); return d;
+    }
+    private TextView text(String value, int size, int color) {
+        TextView t = new TextView(this); t.setText(value); t.setTextSize(size); t.setTextColor(color);
+        t.setPadding(0, dp(5), 0, dp(5)); t.setGravity(Gravity.CENTER_VERTICAL);
+        t.setFontFeatureSettings("kern"); return t;
+    }
+    private TextView sectionTitle(String value) {
+        TextView t = text(value, 19, gold); t.setTypeface(null, android.graphics.Typeface.BOLD);
+        t.setGravity(Gravity.RIGHT); return t;
+    }
+    private Button actionButton(String value) {
+        Button b = new Button(this); b.setText(value); b.setTextSize(14);
+        b.setTextColor(0xFFFFFFFF); b.setAllCaps(false);
+        b.setBackground(round(0xFF17549A, 0xFF64A5FF, 1, 16));
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, dp(50)); p.topMargin = dp(8);
+        b.setLayoutParams(p); return b;
+    }
+    private void space(int h) { View v = new View(this); root.addView(v, new LinearLayout.LayoutParams(1, dp(h))); }
 
     private void showTimePicker() {
         android.content.SharedPreferences prefs = getSharedPreferences("morning", MODE_PRIVATE);
-        int hour = prefs.getInt("run_hour", 6);
-        int minute = prefs.getInt("run_minute", 0);
-        new TimePickerDialog(this, (view, selectedHour, selectedMinute) -> {
-            getSharedPreferences("morning", MODE_PRIVATE).edit()
-                    .putInt("run_hour", selectedHour)
-                    .putInt("run_minute", selectedMinute)
-                    .apply();
-            AlarmScheduler.scheduleNext(this);
-            updateScheduleStatus();
+        int hour = prefs.getInt("run_hour", 6), minute = prefs.getInt("run_minute", 0);
+        new TimePickerDialog(this, (view, h, m) -> {
+            getSharedPreferences("morning", MODE_PRIVATE).edit().putInt("run_hour", h).putInt("run_minute", m).apply();
+            AlarmScheduler.scheduleNext(this); updateScheduleStatus();
         }, hour, minute, true).show();
     }
-
     private String selectedTime() {
         android.content.SharedPreferences p = getSharedPreferences("morning", MODE_PRIVATE);
-        return String.format(Locale.US, "%02d:%02d",
-                p.getInt("run_hour", 6), p.getInt("run_minute", 0));
+        return String.format(Locale.US, "%02d:%02d", p.getInt("run_hour", 6), p.getInt("run_minute", 0));
     }
+    private void updateScheduleStatus() { if (status != null) status.setText("گزارش روزانه هر روز ساعت " + selectedTime()); }
 
-    private void updateScheduleStatus() {
-        status.setText("گزارش روزانه هر روز ساعت " + selectedTime());
-    }
-
-    private TextView text(String value, int size, int color) {
-        TextView t = new TextView(this); t.setText(value); t.setTextSize(size); t.setTextColor(color); t.setPadding(0,14,0,14); return t;
-    }
-    private Button button(String value) {
-        Button b = new Button(this); b.setText(value); return b;
-    }
     private void refresh() {
         android.content.SharedPreferences p = getSharedPreferences("morning", MODE_PRIVATE);
-        weather.setText(p.getString("weather", "پس از اولین دریافت گزارش، پیش‌بینی اینجا نمایش داده می‌شود."));
-        news.setText(p.getString("news", "خبرها پس از اولین دریافت گزارش اینجا نمایش داده می‌شوند."));
+        String msg = p.getString("message", "صبح بخیر پدرام! روز خوبی داشته باشی.");
+        if (greeting != null) greeting.setText("👋 " + msg);
+        if (weather != null) weather.setText(formatReport(p.getString("weather", "پس از اولین دریافت گزارش، پیش‌بینی اینجا نمایش داده می‌شود.")));
+        if (news != null) news.setText(formatReport(p.getString("news", "خبرها پس از اولین دریافت گزارش اینجا نمایش داده می‌شوند.")));
+    }
+    private String formatReport(String value) {
+        if (value == null || value.trim().isEmpty()) return "اطلاعاتی برای نمایش موجود نیست.";
+        return value.replace("•", "  •  ").trim();
     }
     @Override protected void onResume() {
         super.onResume();
-        if (weather != null) {
-            refresh();
-            updateScheduleStatus();
-            AlarmScheduler.scheduleNext(this);
-        }
+        if (weather != null) { refresh(); updateScheduleStatus(); AlarmScheduler.scheduleNext(this); }
     }
 }
