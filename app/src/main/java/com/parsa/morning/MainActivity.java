@@ -5,6 +5,9 @@ import android.app.Activity;
 import android.app.AlarmManager;
 import android.app.TimePickerDialog;
 import android.content.Intent;
+import android.content.BroadcastReceiver;
+import android.content.IntentFilter;
+import android.speech.tts.TextToSpeech;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
@@ -27,6 +30,12 @@ import java.util.regex.Pattern;
 public class MainActivity extends Activity {
     private LinearLayout root;
     private TextView weather, news, status, greeting;
+    private boolean statusReceiverRegistered = false;
+    private final BroadcastReceiver statusReceiver = new BroadcastReceiver() {
+        @Override public void onReceive(android.content.Context context, Intent intent) {
+            if (status != null && intent != null) status.setText(intent.getStringExtra(MorningService.EXTRA_STATUS));
+        }
+    };
     private final int navy = 0xFF071B3B, blue = 0xFF123A70, gold = 0xFFFFBD32;
     private int dp(float v) { return (int)(v * getResources().getDisplayMetrics().density + 0.5f); }
 
@@ -122,11 +131,23 @@ public class MainActivity extends Activity {
         daily.addView(chooseTime);
         Button run = actionButton("▶  اجرای آزمایشی همین حالا");
         run.setOnClickListener(v -> {
-            Intent i = new Intent(this, MorningService.class);
-            if (Build.VERSION.SDK_INT >= 26) startForegroundService(i); else startService(i);
-            status.setText("گزارش آزمایشی شروع شد؛ اجرای روزانه: " + selectedTime());
+            status.setText("در حال شروع گزارش؛ لطفاً چند لحظه صبر کن...");
+            try {
+                Intent i = new Intent(this, MorningService.class);
+                if (Build.VERSION.SDK_INT >= 26) startForegroundService(i); else startService(i);
+            } catch (Exception e) {
+                status.setText("شروع سرویس ناموفق بود: " + e.getClass().getSimpleName());
+            }
         });
         daily.addView(run);
+        Button installVoice = actionButton("تنظیم صدای فارسی");
+        installVoice.setOnClickListener(v -> {
+            try { startActivity(new Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA)); }
+            catch (Exception e) {
+                status.setText("صفحه نصب صدای گفتار در گوشی در دسترس نیست؛ تنظیمات تبدیل متن به گفتار را باز کن.");
+            }
+        });
+        daily.addView(installVoice);
         Button reload = actionButton("⟳  به‌روزرسانی اطلاعات");
         reload.setOnClickListener(v -> { refresh(); status.setText("نمایش اطلاعات ذخیره‌شده به‌روزرسانی شد."); });
         daily.addView(reload);
@@ -193,6 +214,20 @@ public class MainActivity extends Activity {
     }
     @Override protected void onResume() {
         super.onResume();
+        if (!statusReceiverRegistered) {
+            IntentFilter filter = new IntentFilter(MorningService.ACTION_STATUS);
+            if (Build.VERSION.SDK_INT >= 33) registerReceiver(statusReceiver, filter, RECEIVER_NOT_EXPORTED);
+            else registerReceiver(statusReceiver, filter);
+            statusReceiverRegistered = true;
+        }
         if (weather != null) { refresh(); updateScheduleStatus(); AlarmScheduler.scheduleNext(this); }
+    }
+
+    @Override protected void onPause() {
+        if (statusReceiverRegistered) {
+            try { unregisterReceiver(statusReceiver); } catch (IllegalArgumentException ignored) { }
+            statusReceiverRegistered = false;
+        }
+        super.onPause();
     }
 }
