@@ -10,6 +10,16 @@ import java.util.Calendar;
 public final class AlarmScheduler {
     private AlarmScheduler() {}
 
+    static long nextTriggerMillis(Calendar now, int hour, int minute) {
+        Calendar next = (Calendar) now.clone();
+        next.set(Calendar.HOUR_OF_DAY, hour);
+        next.set(Calendar.MINUTE, minute);
+        next.set(Calendar.SECOND, 0);
+        next.set(Calendar.MILLISECOND, 0);
+        if (!next.after(now)) next.add(Calendar.DAY_OF_YEAR, 1);
+        return next.getTimeInMillis();
+    }
+
     public static void scheduleNext(Context context) {
         android.content.SharedPreferences prefs =
                 context.getSharedPreferences("morning", Context.MODE_PRIVATE);
@@ -21,19 +31,20 @@ public final class AlarmScheduler {
         PendingIntent pi = PendingIntent.getBroadcast(context, 6100, intent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
-        Calendar next = Calendar.getInstance();
-        next.set(Calendar.HOUR_OF_DAY, hour);
-        next.set(Calendar.MINUTE, minute);
-        next.set(Calendar.SECOND, 0);
-        next.set(Calendar.MILLISECOND, 0);
-        if (!next.after(Calendar.getInstance())) next.add(Calendar.DAY_OF_YEAR, 1);
-
-        if (Build.VERSION.SDK_INT >= 31 && !am.canScheduleExactAlarms()) {
-            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.getTimeInMillis(), pi);
-        } else if (Build.VERSION.SDK_INT >= 23) {
-            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.getTimeInMillis(), pi);
-        } else {
-            am.setExact(AlarmManager.RTC_WAKEUP, next.getTimeInMillis(), pi);
+        long triggerAt = nextTriggerMillis(Calendar.getInstance(), hour, minute);
+        try {
+            if (Build.VERSION.SDK_INT >= 31 && !am.canScheduleExactAlarms()) {
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi);
+            } else if (Build.VERSION.SDK_INT >= 23) {
+                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi);
+            } else {
+                am.setExact(AlarmManager.RTC_WAKEUP, triggerAt, pi);
+            }
+        } catch (SecurityException deniedOrRevoked) {
+            if (Build.VERSION.SDK_INT >= 23)
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi);
+            else
+                am.set(AlarmManager.RTC_WAKEUP, triggerAt, pi);
         }
     }
 }
